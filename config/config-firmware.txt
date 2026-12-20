@@ -1,0 +1,2 @@
+ip dhcp
+passwd 1234
