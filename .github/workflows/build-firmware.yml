@@ -27,6 +27,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-firmware
+  cancel-in-progress: true
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -137,6 +141,8 @@ jobs:
           CONFIG_FILE: build-repo/config/config-firmware.txt
           PATCH_DIR: build-repo/patches/firmware
           INPUT_MACHINES: ${{ matrix.machine }}
+          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream_sha }}
+          UPSTREAM_REF: ${{ inputs.ref || 'main' }}
           MAKE_INSTALLER: ${{ inputs.make_installer }}
           DIST_DIR: dist
         run: bash build-repo/scripts/build.sh
@@ -169,7 +175,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -f dist/BUILD-INFO-*.txt dist/SHA256SUMS-*.txt
-          fw_count=$(ls dist/firmware-rtlplayground-v*.bin 2>/dev/null | wc -l)
+          fw_count=$(ls dist/firmware-rtlplayground-v*.bin 2>/dev/null | wc -l || true)
           echo "firmware images: $fw_count / $MACHINE_COUNT machines"
           if [ "$fw_count" -eq 0 ]; then
             echo "ERROR: no firmware images built, not releasing" >&2
