@@ -145,7 +145,7 @@ jobs:
 
       - name: Restore patched SDCC cache
         uses: actions/cache/restore@v4
-          with:
+        with:
           path: src/toolchain
           key: sdcc-firmware-${{ hashFiles('src/sdcc/*') }}
 
