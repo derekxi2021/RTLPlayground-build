@@ -94,10 +94,25 @@ jobs:
 
       - name: Record upstream commit
         id: info
+        env:
+          UPSTREAM_REF: ${{ inputs.ref || 'main' }}
         run: |
+          set -euo pipefail
           git config --global --add safe.directory '*'
-          echo "upstream_sha=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # actions/checkout does not keep src/.git in these container jobs;
+          # restore HEAD the same way scripts/build.sh does.
+          if ! git -C src rev-parse HEAD >/dev/null 2>&1; then
+            rm -rf src/.git
+            git -C src init -q
+            git -C src remote add origin https://github.com/RTLPlayground/firmware.git
+            git -C src fetch -q --depth 1 origin "$UPSTREAM_REF"
+            git -C src reset -q --soft FETCH_HEAD
+            git -C src read-tree HEAD
+          fi
+          sha="$(git -C src rev-parse HEAD)"
+          echo "upstream_sha=$sha" >> "$GITHUB_OUTPUT"
           echo "upstream_short=$(git -C src rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "upstream commit: $sha"
 
   build:
     needs: prepare
@@ -130,7 +145,7 @@ jobs:
 
       - name: Restore patched SDCC cache
         uses: actions/cache/restore@v4
-        with:
+          with:
           path: src/toolchain
           key: sdcc-firmware-${{ hashFiles('src/sdcc/*') }}
 
@@ -191,7 +206,10 @@ jobs:
             echo "default_config: ip dhcp, password 1234 (change after first login)"
           } > dist/BUILD-INFO-firmware.txt
           (cd dist && sha256sum ./*.bin > SHA256SUMS-firmware.txt)
-          tag="firmware-$(date -u +%Y%m%d-%H%M)-$UPSTREAM_SHORT"
+          short="$(printf %s "$UPSTREAM_SHORT" | tr -cd '0-9a-f' | cut -c1-12)"
+          [ -n "$short" ] || short="$(printf %s "$UPSTREAM_SHA" | cut -c1-7)"
+          tag="firmware-$(date -u +%Y%m%d-%H%M)-$short"
+          echo "release tag: $tag"
           gh release create "$tag" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "upstream RTLPlayground firmware $tag" \
